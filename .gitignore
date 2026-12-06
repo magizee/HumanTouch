@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Backend virtualenv
+backend/.venv/
+
+# Local runtime data (SQLite DB, uploaded files) — not checked in
+data/
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/

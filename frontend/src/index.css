@@ -1,0 +1,22 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
+
+@theme {
+  /* Fiverr's documented brand green (#1DBF73) and a close neutral palette.
+     Font: Inter, standing in for Fiverr's proprietary "Macan" typeface. */
+  --color-brand: #1dbf73;
+  --color-brand-dark: #19a463;
+  --color-ink: #222325;
+  --color-ink-muted: #62646a;
+  --color-border: #e4e5e7;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f7f7f8;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
