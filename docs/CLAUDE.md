@@ -30,7 +30,7 @@ See also:
 
 ## Status
 
-Backend MVP (`docs/TASKS.md` B1–B17) is implemented in `backend/` — FastAPI + SQLite, QC Engine, matcher, brief writer, and the Tier 1 AI-slop detector (currently tested with an injected fake classifier; the real `transformers` model hasn't been installed/run yet — see B13's status note). Both `brief_writer` and `ai_slop_detector` degrade gracefully to a free, local fallback when their optional heavy dependencies aren't installed, so the app runs end-to-end with zero extra setup. 29/29 tests pass. Run with `cd backend && source .venv/bin/activate && python -m pytest -q`.
+Backend MVP (`docs/TASKS.md` B1–B17) is implemented in `backend/` — FastAPI + SQLite, QC Engine, matcher, brief writer, and the Tier 1 AI-slop detector. The real `transformers`/`torch` model (`Organika/sdxl-detector`) is now installed and running for real (tests still use an injected fake classifier for determinism). `brief_writer` still degrades gracefully to a free, local fallback when `google-generativeai`/`GOOGLE_API_KEY` aren't configured. 59/59 tests pass. Run with `cd backend && source .venv/bin/activate && python -m pytest -q`.
 
 Frontend (`frontend/`) has a first pass built: React + Vite + TS + Tailwind, Fiverr-green theme, single dashboard toggling between User and Designer views. Based on directional guidance, not formal wireframes — `docs/DESIGN.md` still tracks what needs revisiting once those arrive. Verified end-to-end in a real browser via Playwright.
 

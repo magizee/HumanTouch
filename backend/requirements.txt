@@ -10,9 +10,13 @@ python-multipart==0.0.9
 pytest==8.3.3
 httpx==0.27.2
 
-# Heavier, optional dependencies — only needed to run the REAL model-backed
-# services (ai_slop_detector's default classifier, brief_writer's default LLM
-# call). Not required for unit/integration tests, which inject fakes instead.
-# transformers==4.44.2
-# torch==2.4.1
+# The real AI-slop classifier (Organika/sdxl-detector), now installed and
+# running — not required for unit/integration tests, which inject fakes.
+# On macOS, PyPI's torch wheel is CPU/MPS-only already. On Linux/Windows, to
+# avoid pulling a multi-GB CUDA build, install torch first from the CPU
+# index: pip install torch --index-url https://download.pytorch.org/whl/cpu
+transformers
+torch
+
+# Still optional — brief_writer degrades to a templated brief without it.
 # google-generativeai==0.8.3

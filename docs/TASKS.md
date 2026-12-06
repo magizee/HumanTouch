@@ -1,6 +1,33 @@
 # Implementation Tasks
 
-Tasks are small and independently testable. Frontend tasks are blocked pending wireframes (see `AGENTS.md` / `docs/DESIGN.md`) and are listed separately at the bottom, not yet actionable.
+Tasks are small and independently testable.
+
+## v2 feature batch — Done
+
+A large batch landed together (category-specific audits, scoring, multi-upload, dashboard redesign):
+
+- Category field (logo/tshirt/website) with distinct audit checks per category (`CATEGORY_CHECKS` in `qc_engine.py`) — resolution/color-mode are print-only (skipped for website), legibility-at-size is skipped for t-shirt
+- Per-dimension 0-100 scores (resolution, color_mode, contrast, legibility, bleed, creativity, ai_generated) alongside the existing pass/fail flags — `qc_engine.score_draft` + `ai_slop_detector.score_ai_likelihood`
+- "Creativity" is a disclosed heuristic (edge density + color-palette diversity), not a real aesthetic judgment — there's no free way to measure that; see `score_creativity`'s docstring
+- Deduction-based overall score (`compute_overall_score`): 100 minus 30/15/10 per high/medium/warning-severity flag
+- AI-detection model integrated into both the draft's own score (`ai_generated` dimension) and the designer's revision check (pre-existing)
+- Multi-file upload: `POST /drafts` now takes a `files` list, creating one Draft per file
+- Required dropdown presets (not free text) for category/medium/size/format — `frontend/src/constants.ts`
+- Match is gated behind diagnosis (`GET /drafts/{id}/matches` 400s until `overall_score` is set)
+- Designer roster has `role` + `rating` (mock data), shown as "Name (Role, Rating★)"
+- Message-draft flow: `GET /drafts/{id}/message-draft` composes a message from the brief + use case; `POST /drafts/{id}/select` takes the (possibly edited) message, additional comments, and additional sketch files, surfaced to the designer's inbox alongside the draft's full scores
+- New `GET /drafts/{id}/file` endpoint serves the uploaded image back for previews
+- Frontend: square corners throughout, loading spinner on Diagnose, toggle tabs between multiple uploaded items' diagnoses, persistent roadmap (Upload → Diagnosis → Fiverr Match → Sent to Designer → Status), a Content tab (thumbnail grid, "No uploads yet" empty state, popup preview on click)
+
+Verified end-to-end in a real browser (Playwright) — zero console errors, zero failed requests across the full flow including multi-stage scoring, match gating, and the message/sketches/comments composer. 47/47 backend tests passing.
+
+**Not done / simplified, flagging rather than deciding silently:**
+- Per-category checks reuse the same underlying measurements (a subset mapping), not wholly new detection algorithms per category — a genuinely different website check (e.g. real responsive/viewport analysis) would be new work
+- Additional sketches are stored as a simple JSON list of file paths on the Match row, not a relational table
+
+**Update:** the real Hugging Face model (`Organika/sdxl-detector`, via `transformers`/`torch`) is now installed and running for real — `ai_generated` scores reflect the actual classifier, not the neutral-50 fallback. Tests still inject a fake classifier for determinism/speed.
+
+## MVP — Backend (original)
 
 ## MVP — Backend
 
@@ -18,7 +45,7 @@ Tasks are small and independently testable. Frontend tasks are blocked pending w
 | B10 | Mock designer roster (seed data) + Matcher scoring | B1 | Given a known flags/skills input, returns a ranked list matching an expected top pick in a test case | Done |
 | B11 | `POST /drafts/{id}/select` — record designer selection | B9, B10 | Selecting a designer updates draft status and records the match | Done |
 | B12 | `POST /drafts/{id}/revisions` — upload a designer's revision | B1 | Uploading a fixture "revision" file creates a DB row tied to the draft + designer | Done |
-| B13 | AI-Slop Detector (Tier 1: pretrained HF classifier) | B12 | Given a known-AI and a known-human fixture image, the classifier correctly labels both; wired into `POST /revisions/{id}/check` | Integration done, logic tested with an injected fake classifier. **The real `transformers`/`torch` dependency is not installed yet** (commented out in `requirements.txt` — heavy download, flagging before adding it) — the actual pretrained model has not been run against a real image yet |
+| B13 | AI-Slop Detector (Tier 1: pretrained HF classifier) | B12 | Given a known-AI and a known-human fixture image, the classifier correctly labels both; wired into `POST /revisions/{id}/check` | Done — real model installed and verified against a real image; tests use an injected fake classifier for determinism |
 | B14 | Loop-back logic on check failure | B13 | Submitting a fail-case revision then a pass-case revision moves draft status through `needs_revision` → `delivered` correctly | Done |
 | B15 | `GET /drafts/{id}/deliverable` | B14 | Returns the final file info once the check has passed | Done |
 | B16 | Seed script for fixture data (test drafts, mock designers, sample/labeled images) | B1 | Running the script populates the DB with the fixtures other tasks' tests depend on | Done (designer roster seeded on startup; test image fixtures generated on the fly in `tests/conftest.py` rather than checked-in files) |

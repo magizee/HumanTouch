@@ -1,138 +1,246 @@
 import { useState } from 'react'
 import * as api from '../api'
-import type { Brief, Deliverable, Draft, Flag, Match } from '../types'
-import { Button, Card } from './Card'
+import {
+  AUTHENTICITY_LABELS,
+  AUTHENTICITY_PREFERENCES,
+  CATEGORIES,
+  CATEGORY_LABELS,
+  FORMAT_PRESETS,
+  MEDIUM_PRESETS,
+  SIZE_PRESETS,
+  type AuthenticityPreference,
+  type Category,
+} from '../constants'
+import type { Draft } from '../types'
+import { Button, Card, Pill } from './Card'
 import { DropZone } from './DropZone'
+import { DraftItem, type ItemUIState } from './DraftItem'
+import { Select } from './Select'
+import { Spinner } from './Spinner'
+
+const emptyUI: ItemUIState = {
+  diagnosing: false,
+  flags: [],
+  matches: null,
+  matchesLoading: false,
+  composingDesignerId: null,
+  messageText: '',
+  additionalComments: '',
+  sketches: [],
+  deliverable: null,
+  error: null,
+}
+
+const TURNAROUND_MESSAGE =
+  'Uploaded — expect initial diagnosis results in a few minutes, and designer turnaround within 24–48 hours.'
 
 export function UserDashboard() {
-  const [file, setFile] = useState<File | null>(null)
+  const [category, setCategory] = useState<Category>('logo')
+  const [authenticityPreference, setAuthenticityPreference] = useState<AuthenticityPreference>('no_preference')
   const [medium, setMedium] = useState('')
   const [sizeMm, setSizeMm] = useState('')
   const [format, setFormat] = useState('')
+  const [pendingFiles, setPendingFiles] = useState<File[]>([])
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [showTurnaround, setShowTurnaround] = useState(false)
 
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [flags, setFlags] = useState<Flag[]>([])
-  const [brief, setBrief] = useState<Brief | null>(null)
-  const [matches, setMatches] = useState<Match[]>([])
-  const [selectedDesignerId, setSelectedDesignerId] = useState<number | null>(null)
-  const [deliverable, setDeliverable] = useState<Deliverable | null>(null)
-  const [status, setStatus] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [ui, setUi] = useState<Record<number, ItemUIState>>({})
+
+  function patchUi(id: number, patch: Partial<ItemUIState>) {
+    setUi((prev) => ({ ...prev, [id]: { ...(prev[id] ?? emptyUI), ...patch } }))
+  }
+
+  function patchDraft(id: number, patch: Partial<Draft>) {
+    setDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)))
+  }
+
+  function onCategoryChange(next: Category) {
+    setCategory(next)
+    setMedium('')
+    setSizeMm('')
+    setFormat('')
+  }
 
   async function handleUpload() {
-    if (!file) return
-    const created = await api.uploadDraft(file, { medium, sizeMm, format })
-    setDraft(created)
-    setStatus(created.status)
+    if (pendingFiles.length === 0 || !medium || !sizeMm || !format) return
+    setUploading(true)
+    setUploadError(null)
+    setShowTurnaround(false)
+    try {
+      const created = await api.uploadDrafts(pendingFiles, {
+        category,
+        medium,
+        sizeMm,
+        format,
+        authenticityPreference,
+      })
+      setDrafts((prev) => [...prev, ...created])
+      setPendingFiles([])
+      setShowTurnaround(true)
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setUploading(false)
+    }
   }
 
-  async function handleDiagnose() {
-    if (!draft) return
-    const analyzed = await api.analyzeDraft(draft.id)
-    setFlags(analyzed.flags)
-    const generated = await api.generateBrief(draft.id)
-    setBrief(generated)
-    const ranked = await api.getMatches(draft.id)
-    setMatches(ranked)
+  async function handleDiagnose(draft: Draft) {
+    patchUi(draft.id, { diagnosing: true, error: null })
+    try {
+      const result = await api.analyzeDraft(draft.id)
+      await api.generateBrief(draft.id)
+      patchDraft(draft.id, {
+        status: 'flagged',
+        overall_score: result.overall_score,
+        dimension_scores: result.dimension_scores,
+      })
+      patchUi(draft.id, { flags: result.flags, diagnosing: false })
+    } catch (err) {
+      patchUi(draft.id, { diagnosing: false, error: err instanceof Error ? err.message : String(err) })
+    }
   }
 
-  async function handleSelect(designerId: number) {
-    if (!draft) return
-    await api.selectDesigner(draft.id, designerId)
-    setSelectedDesignerId(designerId)
-    setStatus('matched')
+  async function handleFetchMatches(draft: Draft) {
+    patchUi(draft.id, { matchesLoading: true, error: null })
+    try {
+      const matches = await api.getMatches(draft.id)
+      patchUi(draft.id, { matches, matchesLoading: false })
+    } catch (err) {
+      patchUi(draft.id, { matchesLoading: false, error: err instanceof Error ? err.message : String(err) })
+    }
   }
 
-  async function handleRefresh() {
-    if (!draft) return
-    const current = await api.getDraft(draft.id)
-    setStatus(current.status)
-    if (current.status === 'delivered') {
-      const final = await api.getDeliverable(draft.id)
-      setDeliverable(final)
+  async function handleStartCompose(draft: Draft, designerId: number) {
+    try {
+      const { message_text } = await api.getMessageDraft(draft.id)
+      patchUi(draft.id, { composingDesignerId: designerId, messageText: message_text })
+    } catch (err) {
+      patchUi(draft.id, { error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  async function handleConfirmSelect(draft: Draft) {
+    const state = ui[draft.id] ?? emptyUI
+    if (state.composingDesignerId === null) return
+    try {
+      await api.selectDesigner(
+        draft.id,
+        state.composingDesignerId,
+        state.messageText,
+        state.additionalComments,
+        state.sketches,
+      )
+      patchDraft(draft.id, { status: 'matched', selected_designer_id: state.composingDesignerId })
+      patchUi(draft.id, { composingDesignerId: null })
+    } catch (err) {
+      patchUi(draft.id, { error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  async function handleRefreshStatus(draft: Draft) {
+    try {
+      const current = await api.getDraft(draft.id)
+      patchDraft(draft.id, { status: current.status })
+      if (current.status === 'delivered') {
+        const final = await api.getDeliverable(draft.id)
+        patchUi(draft.id, { deliverable: final })
+      }
+    } catch (err) {
+      patchUi(draft.id, { error: err instanceof Error ? err.message : String(err) })
     }
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card label="Upload">
-        <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-3 gap-2">
-            <input
-              value={medium}
-              onChange={(e) => setMedium(e.target.value)}
-              placeholder="Medium"
-              className="rounded-md border border-border px-3 py-2 text-sm"
-            />
-            <input
-              value={sizeMm}
-              onChange={(e) => setSizeMm(e.target.value)}
-              placeholder="Size (80x80)"
-              className="rounded-md border border-border px-3 py-2 text-sm"
-            />
-            <input
-              value={format}
-              onChange={(e) => setFormat(e.target.value)}
-              placeholder="Format"
-              className="rounded-md border border-border px-3 py-2 text-sm"
-            />
-          </div>
-          <DropZone onFile={setFile} fileName={file?.name} />
-          <Button onClick={handleUpload} disabled={!file || !medium || !sizeMm}>
-            Upload
-          </Button>
-        </div>
-      </Card>
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">HumanTouch by Fiverr</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          Upload an AI-made draft, get it diagnosed, and get it finished by a human.
+        </p>
+      </div>
 
-      <Card label="Diagnose" disabled={!draft}>
-        <div className="flex flex-col gap-3">
-          <Button onClick={handleDiagnose} disabled={!draft}>
-            Diagnose
-          </Button>
-          {flags.length > 0 && (
-            <ul className="flex flex-col gap-1 text-sm text-ink-muted">
-              {flags.map((flag) => (
-                <li key={flag.id}>
-                  <span className="font-semibold text-ink">{flag.flag_type}</span> — {flag.detail}
-                </li>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card label="Upload" spacious>
+          <div className="flex flex-col gap-4">
+            <div className="flex gap-1">
+              {CATEGORIES.map((cat) => (
+                <Pill key={cat} active={category === cat} onClick={() => onCategoryChange(cat)}>
+                  {CATEGORY_LABELS[cat]}
+                </Pill>
               ))}
-            </ul>
-          )}
-          {brief && <p className="text-sm text-ink-muted">{brief.brief_text}</p>}
-        </div>
-      </Card>
+            </div>
 
-      <Card label="Match" disabled={matches.length === 0}>
-        <ul className="flex flex-col gap-2">
-          {matches.map((match) => (
-            <li
-              key={match.designer.id}
-              className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-ink-muted">What is this for:</p>
+              <div className="grid grid-cols-3 gap-2">
+                <Select value={medium} onChange={setMedium} options={MEDIUM_PRESETS[category]} placeholder="Medium" />
+                <Select value={sizeMm} onChange={setSizeMm} options={SIZE_PRESETS[category]} placeholder="Size (mm)" />
+                <Select value={format} onChange={setFormat} options={FORMAT_PRESETS} placeholder="Format" />
+              </div>
+              <p className="mt-1 text-xs text-ink-muted">* required</p>
+            </div>
+
+            <div className="flex gap-1">
+              {AUTHENTICITY_PREFERENCES.map((pref) => (
+                <Pill
+                  key={pref}
+                  active={authenticityPreference === pref}
+                  onClick={() => setAuthenticityPreference(pref)}
+                  className="flex-1"
+                >
+                  {AUTHENTICITY_LABELS[pref]}
+                </Pill>
+              ))}
+            </div>
+
+            <DropZone
+              multiple
+              onFiles={setPendingFiles}
+              fileNames={pendingFiles.map((f) => f.name)}
+              label="Drag and drop (multiple allowed). Option to name the sketch."
+            />
+            {uploadError && (
+              <div className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{uploadError}</div>
+            )}
+            <Button
+              onClick={handleUpload}
+              disabled={uploading || pendingFiles.length === 0 || !medium || !sizeMm || !format}
             >
-              <span>{match.designer.name}</span>
-              <Button
-                onClick={() => handleSelect(match.designer.id)}
-                disabled={selectedDesignerId === match.designer.id}
-              >
-                {selectedDesignerId === match.designer.id ? 'Selected' : 'Select'}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <Card label="Status" disabled={!selectedDesignerId}>
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-ink-muted">{status ?? '—'}</span>
-          <Button onClick={handleRefresh} disabled={!selectedDesignerId}>
-            Refresh
-          </Button>
-        </div>
-        {deliverable && (
-          <div className="mt-3 rounded-lg border-2 border-brand bg-brand/5 p-4 text-sm text-brand">
-            {deliverable.final_file_path.split('/').pop()}
+              {uploading ? <Spinner /> : `Upload${pendingFiles.length > 1 ? ` (${pendingFiles.length})` : ''}`}
+            </Button>
+            {showTurnaround && (
+              <div className="border border-border bg-surface-muted px-3 py-2 text-sm text-ink-muted">
+                {TURNAROUND_MESSAGE}
+              </div>
+            )}
           </div>
-        )}
-      </Card>
+        </Card>
+
+        <div className="flex max-h-[640px] flex-col gap-4 overflow-y-auto border border-border bg-surface-muted p-3">
+          {drafts.length === 0 ? (
+            <div className="flex h-full items-center justify-center p-8 text-center text-sm text-ink-muted">
+              Upload a draft to see it here.
+            </div>
+          ) : (
+            drafts.map((draft, i) => (
+              <DraftItem
+                key={draft.id}
+                draft={draft}
+                index={i}
+                ui={ui[draft.id] ?? emptyUI}
+                onPatchUi={(patch) => patchUi(draft.id, patch)}
+                onDiagnose={() => handleDiagnose(draft)}
+                onFetchMatches={() => handleFetchMatches(draft)}
+                onStartCompose={(designerId) => handleStartCompose(draft, designerId)}
+                onConfirmSelect={() => handleConfirmSelect(draft)}
+                onRefresh={() => handleRefreshStatus(draft)}
+              />
+            ))
+          )}
+        </div>
+      </div>
     </div>
   )
 }

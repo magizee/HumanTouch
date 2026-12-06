@@ -1,20 +1,24 @@
 import { useState, type DragEvent } from 'react'
 
 type DropZoneProps = {
-  onFile: (file: File) => void
+  onFiles: (files: File[]) => void
   accept?: string
-  fileName?: string | null
+  multiple?: boolean
+  label?: string
+  fileNames?: string[]
 }
 
-export function DropZone({ onFile, accept = 'image/*', fileName }: DropZoneProps) {
+export function DropZone({ onFiles, accept = 'image/*', multiple = false, label, fileNames }: DropZoneProps) {
   const [isOver, setIsOver] = useState(false)
 
   function handleDrop(e: DragEvent<HTMLLabelElement>) {
     e.preventDefault()
     setIsOver(false)
-    const file = e.dataTransfer.files[0]
-    if (file) onFile(file)
+    const files = Array.from(e.dataTransfer.files)
+    if (files.length) onFiles(multiple ? files : [files[0]])
   }
+
+  const display = fileNames && fileNames.length > 0 ? fileNames.join(', ') : (label ?? 'Drag and drop')
 
   return (
     <label
@@ -24,20 +28,21 @@ export function DropZone({ onFile, accept = 'image/*', fileName }: DropZoneProps
       }}
       onDragLeave={() => setIsOver(false)}
       onDrop={handleDrop}
-      className={`flex h-28 cursor-pointer items-center justify-center rounded-lg border-2 border-dashed text-sm transition-colors ${
+      className={`flex h-28 cursor-pointer items-center justify-center border-2 border-dashed px-3 text-center text-sm transition-colors ${
         isOver
           ? 'border-brand bg-brand/5 text-brand'
           : 'border-border text-ink-muted hover:border-brand/50'
       }`}
     >
-      {fileName ?? 'Drag and drop'}
+      {display}
       <input
         type="file"
         accept={accept}
+        multiple={multiple}
         className="hidden"
         onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) onFile(file)
+          const files = Array.from(e.target.files ?? [])
+          if (files.length) onFiles(files)
         }}
       />
     </label>

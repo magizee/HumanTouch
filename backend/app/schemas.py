@@ -1,6 +1,6 @@
 """Pydantic request/response schemas."""
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -24,12 +24,17 @@ class FlagOut(BaseModel):
 class DraftOut(BaseModel):
     id: int
     customer_name: Optional[str] = None
+    category: str
+    authenticity_preference: str
     use_case_medium: Optional[str] = None
     use_case_size_mm: Optional[str] = None
     use_case_format: Optional[str] = None
     status: str
     created_at: datetime
     selected_designer_id: Optional[int] = None
+    overall_score: Optional[int] = None
+    dimension_scores: Dict[str, int] = {}
+    message_text: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -37,6 +42,8 @@ class DraftOut(BaseModel):
 class AnalyzeResponse(BaseModel):
     draft_id: int
     flags: List[FlagOut]
+    overall_score: int
+    dimension_scores: Dict[str, int]
 
 
 class BriefOut(BaseModel):
@@ -49,6 +56,8 @@ class BriefOut(BaseModel):
 class DesignerOut(BaseModel):
     id: int
     name: str
+    role: str
+    rating: float
     skills: str
     portfolio_blurb: Optional[str] = None
 
@@ -60,8 +69,15 @@ class MatchOut(BaseModel):
     score: float
 
 
-class SelectDesignerRequest(BaseModel):
+class MessageDraftOut(BaseModel):
+    message_text: str
+
+
+class SelectResponse(BaseModel):
+    draft_id: int
     designer_id: int
+    status: str
+    message_text: Optional[str] = None
 
 
 class RevisionOut(BaseModel):
@@ -70,6 +86,8 @@ class RevisionOut(BaseModel):
     designer_id: int
     ai_check_result: Optional[str] = None
     ai_check_confidence: Optional[float] = None
+    evidence_match_score: Optional[float] = None
+    review_status: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -79,11 +97,19 @@ class CheckResult(BaseModel):
     result: str
     confidence: float
     draft_status: str
+    review_status: Optional[str] = None
+    evidence_match_score: Optional[float] = None
+
+
+class ReviewDecision(BaseModel):
+    approve: bool
+    notes: str = ""
 
 
 class DeliverableOut(BaseModel):
     draft_id: int
     final_file_path: str
     delivered_at: datetime
+    verified_badge: bool = False
 
     model_config = ConfigDict(from_attributes=True)
