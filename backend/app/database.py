@@ -27,3 +27,12 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def migrate_demo_schema():
+    """Add the revision assessment to existing local demo databases."""
+    from sqlalchemy import inspect, text
+    columns = {column["name"] for column in inspect(engine).get_columns("revisions")}
+    if "assessment_json" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE revisions ADD COLUMN assessment_json TEXT"))

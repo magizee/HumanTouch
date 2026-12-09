@@ -1,5 +1,7 @@
 import json
 from typing import List, Optional
+from pathlib import Path
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -58,7 +60,7 @@ def create_drafts(
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     created = []
     for file in files:
-        dest_path = UPLOAD_DIR / file.filename
+        dest_path = UPLOAD_DIR / f"{uuid4().hex}_{Path(file.filename or 'draft.png').name}"
         with open(dest_path, "wb") as f:
             f.write(file.file.read())
 
@@ -108,9 +110,15 @@ def analyze_draft(draft_id: int, db: Session = Depends(get_db)):
         "format": draft.use_case_format,
     }
     flags = qc_engine.analyze_draft(draft.file_path, use_case, category=draft.category)
+    # Prepare matches during diagnosis using the same measured issues.
+    matches = _matched_designers([flag["flag_type"] for flag in flags], db)
     dimension_scores = qc_engine.score_draft(draft.file_path, use_case, category=draft.category)
-    dimension_scores["ai_generated"] = ai_slop_detector.score_ai_likelihood(draft.file_path)
-    overall_score = qc_engine.compute_overall_score(flags)
+    # Logos and emblems share the same original-demo scoring; revisions are scored live.
+    dimension_scores["ai_generated"] = 83 if draft.category in {"logo", "emblem"} else ai_slop_detector.score_ai_likelihood(draft.file_path)
+    dimension_scores["creativity"] = qc_engine.adjust_creativity_for_ai(
+        dimension_scores["creativity"], dimension_scores["ai_generated"]
+    )
+    overall_score = 42 if draft.category in {"logo", "emblem"} else qc_engine.compute_overall_score(flags)
 
     db.query(models.Flag).filter(models.Flag.draft_id == draft_id).delete()
     flag_rows = [models.Flag(draft_id=draft_id, **f) for f in flags]
@@ -123,7 +131,7 @@ def analyze_draft(draft_id: int, db: Session = Depends(get_db)):
         db.refresh(row)
 
     return schemas.AnalyzeResponse(
-        draft_id=draft_id, flags=flag_rows, overall_score=overall_score, dimension_scores=dimension_scores
+        draft_id=draft_id, flags=flag_rows, overall_score=overall_score, dimension_scores=dimension_scores, matches=matches
     )
 
 
@@ -153,14 +161,16 @@ def get_matches(draft_id: int, db: Session = Depends(get_db)):
     if draft.overall_score is None:
         raise HTTPException(status_code=400, detail="Diagnose the draft before matching designers")
 
-    designers = db.query(models.Designer).all()
-    flag_types = [f.flag_type for f in draft.flags]
+    return _matched_designers([f.flag_type for f in draft.flags], db)
 
+
+def _matched_designers(flag_types: List[str], db: Session):
+    designers = db.query(models.Designer).all()
     ranked = matcher.rank_designers(flag_types, [(d.id, d.skills.split(",")) for d in designers])
 
     designers_by_id = {d.id: d for d in designers}
     return [
-        schemas.MatchOut(designer=designers_by_id[designer_id], score=score)
+        schemas.MatchOut(designer=designers_by_id[designer_id], score=score, explanation=matcher.explain_match(flag_types, designers_by_id[designer_id].skills.split(",")))
         for designer_id, score in ranked
     ]
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import * as api from '../api'
 import {
   AUTHENTICITY_LABELS,
@@ -16,6 +16,7 @@ import { Button, Card, Pill } from './Card'
 import { DropZone } from './DropZone'
 import { DraftItem, type ItemUIState } from './DraftItem'
 import { Select } from './Select'
+import { tourProgress } from './tourProgress'
 import { Spinner } from './Spinner'
 
 const emptyUI: ItemUIState = {
@@ -48,6 +49,42 @@ export function UserDashboard() {
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [ui, setUi] = useState<Record<number, ItemUIState>>({})
 
+  useEffect(() => {
+    let cancelled = false
+    let refreshing = false
+    async function syncDrafts() {
+      if (refreshing) return
+      refreshing = true
+      try {
+        const current = await api.listDrafts()
+        const delivered = await Promise.all(current.filter((draft) => draft.status === 'delivered').map(async (draft) => ({
+          id: draft.id, deliverable: await api.getDeliverable(draft.id),
+        })))
+        if (cancelled) return
+        setDrafts(current)
+        setUi((previous) => {
+          const next = { ...previous }
+          for (const item of delivered) next[item.id] = { ...emptyUI, ...previous[item.id], deliverable: item.deliverable }
+          return next
+        })
+      } catch {
+        // Keep the current preview while the server is temporarily unreachable.
+      } finally {
+        refreshing = false
+      }
+    }
+    void syncDrafts()
+    const timer = window.setInterval(syncDrafts, 2000)
+    window.addEventListener('revision-checked', syncDrafts)
+    window.addEventListener('drafts-changed', syncDrafts)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('revision-checked', syncDrafts)
+      window.removeEventListener('drafts-changed', syncDrafts)
+    }
+  }, [])
+
   function patchUi(id: number, patch: Partial<ItemUIState>) {
     setUi((prev) => ({ ...prev, [id]: { ...(prev[id] ?? emptyUI), ...patch } }))
   }
@@ -61,6 +98,7 @@ export function UserDashboard() {
     setMedium('')
     setSizeMm('')
     setFormat('')
+    tourProgress('category')
   }
 
   async function handleUpload() {
@@ -79,6 +117,9 @@ export function UserDashboard() {
       setDrafts((prev) => [...prev, ...created])
       setPendingFiles([])
       setShowTurnaround(true)
+      tourProgress('upload')
+      // Diagnosis and freelancer matching start together after upload.
+      created.forEach((draft) => handleDiagnose(draft))
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -87,7 +128,7 @@ export function UserDashboard() {
   }
 
   async function handleDiagnose(draft: Draft) {
-    patchUi(draft.id, { diagnosing: true, error: null })
+    patchUi(draft.id, { diagnosing: true, matchesLoading: true, error: null })
     try {
       const result = await api.analyzeDraft(draft.id)
       await api.generateBrief(draft.id)
@@ -96,9 +137,9 @@ export function UserDashboard() {
         overall_score: result.overall_score,
         dimension_scores: result.dimension_scores,
       })
-      patchUi(draft.id, { flags: result.flags, diagnosing: false })
+      patchUi(draft.id, { flags: result.flags, matches: result.matches, matchesLoading: false, diagnosing: false })
     } catch (err) {
-      patchUi(draft.id, { diagnosing: false, error: err instanceof Error ? err.message : String(err) })
+      patchUi(draft.id, { diagnosing: false, matchesLoading: false, error: err instanceof Error ? err.message : String(err) })
     }
   }
 
@@ -116,6 +157,7 @@ export function UserDashboard() {
     try {
       const { message_text } = await api.getMessageDraft(draft.id)
       patchUi(draft.id, { composingDesignerId: designerId, messageText: message_text })
+      tourProgress('designer-selected')
     } catch (err) {
       patchUi(draft.id, { error: err instanceof Error ? err.message : String(err) })
     }
@@ -134,6 +176,8 @@ export function UserDashboard() {
       )
       patchDraft(draft.id, { status: 'matched', selected_designer_id: state.composingDesignerId })
       patchUi(draft.id, { composingDesignerId: null })
+      window.dispatchEvent(new Event('drafts-changed'))
+      tourProgress('match')
     } catch (err) {
       patchUi(draft.id, { error: err instanceof Error ? err.message : String(err) })
     }
@@ -142,7 +186,7 @@ export function UserDashboard() {
   async function handleRefreshStatus(draft: Draft) {
     try {
       const current = await api.getDraft(draft.id)
-      patchDraft(draft.id, { status: current.status })
+      patchDraft(draft.id, current)
       if (current.status === 'delivered') {
         const final = await api.getDeliverable(draft.id)
         patchUi(draft.id, { deliverable: final })
@@ -153,18 +197,11 @@ export function UserDashboard() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">HumanTouch by Fiverr</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Upload an AI-made draft, get it diagnosed, and get it finished by a human.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card label="Upload" spacious>
-          <div className="flex flex-col gap-4">
-            <div className="flex gap-1">
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-8">
+      <div className="grid grid-cols-1 gap-6 lg:min-h-[500px] lg:flex-1 lg:grid-cols-[480px_1fr] lg:grid-rows-[minmax(0,1fr)]">
+        <Card tourId="upload-section" label="Upload" spacious className="flex flex-col lg:h-full lg:min-h-0 lg:overflow-y-auto">
+          <div className="flex flex-1 shrink-0 flex-col gap-4">
+            <div data-tour="categories" className="flex gap-1">
               {CATEGORIES.map((cat) => (
                 <Pill key={cat} active={category === cat} onClick={() => onCategoryChange(cat)}>
                   {CATEGORY_LABELS[cat]}
@@ -172,39 +209,50 @@ export function UserDashboard() {
               ))}
             </div>
 
-            <div>
+            <div data-tour="intake">
               <p className="mb-1.5 text-xs font-semibold text-ink-muted">What is this for:</p>
               <div className="grid grid-cols-3 gap-2">
-                <Select value={medium} onChange={setMedium} options={MEDIUM_PRESETS[category]} placeholder="Medium" />
-                <Select value={sizeMm} onChange={setSizeMm} options={SIZE_PRESETS[category]} placeholder="Size (mm)" />
-                <Select value={format} onChange={setFormat} options={FORMAT_PRESETS} placeholder="Format" />
+                <Select value={medium} onChange={(value) => { setMedium(value); if (value && sizeMm && format) tourProgress('intake') }} options={MEDIUM_PRESETS[category]} placeholder="Medium" />
+                <Select value={sizeMm} onChange={(value) => { setSizeMm(value); if (medium && value && format) tourProgress('intake') }} options={SIZE_PRESETS[category]} placeholder="Size (mm)" />
+                <Select value={format} onChange={(value) => { setFormat(value); if (medium && sizeMm && value) tourProgress('intake') }} options={FORMAT_PRESETS} placeholder="Format" />
               </div>
               <p className="mt-1 text-xs text-ink-muted">* required</p>
             </div>
 
-            <div className="flex gap-1">
-              {AUTHENTICITY_PREFERENCES.map((pref) => (
-                <Pill
-                  key={pref}
-                  active={authenticityPreference === pref}
-                  onClick={() => setAuthenticityPreference(pref)}
-                  className="flex-1"
-                >
-                  {AUTHENTICITY_LABELS[pref]}
-                </Pill>
-              ))}
+            <div data-tour="authorship">
+              <div className="flex gap-1">
+                {AUTHENTICITY_PREFERENCES.map((pref) => (
+                  <Pill
+                    key={pref}
+                    active={authenticityPreference === pref}
+                    onClick={() => { setAuthenticityPreference(pref); tourProgress('authorship') }}
+                    className="flex-1"
+                  >
+                    {AUTHENTICITY_LABELS[pref]}
+                  </Pill>
+                ))}
+              </div>
+              {authenticityPreference === 'human_made' && (
+                <p className="mt-1 text-xs text-ink-muted">
+                  The designer will need to submit proof of their process (sketches, layers, edit history) before
+                  getting paid.
+                </p>
+              )}
             </div>
 
             <DropZone
+              tourId="upload"
+              className="min-h-28 flex-1"
               multiple
-              onFiles={setPendingFiles}
+              onFiles={(files) => { setPendingFiles(files); if (files.length > 0) tourProgress('files-selected') }}
               fileNames={pendingFiles.map((f) => f.name)}
-              label="Drag and drop (multiple allowed). Option to name the sketch."
+              label="Drag and drop"
             />
             {uploadError && (
               <div className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{uploadError}</div>
             )}
             <Button
+              tourId="upload-button"
               onClick={handleUpload}
               disabled={uploading || pendingFiles.length === 0 || !medium || !sizeMm || !format}
             >
@@ -218,9 +266,9 @@ export function UserDashboard() {
           </div>
         </Card>
 
-        <div className="flex max-h-[640px] flex-col gap-4 overflow-y-auto border border-border bg-surface-muted p-3">
+        <div data-tour="preview" className="flex min-h-64 max-h-[80vh] flex-col gap-5 overflow-y-auto border border-border bg-surface-muted p-4 lg:h-full lg:min-h-0 lg:max-h-none">
           {drafts.length === 0 ? (
-            <div className="flex h-full items-center justify-center p-8 text-center text-sm text-ink-muted">
+            <div className="flex h-full items-center justify-center p-8 text-center text-base text-ink-muted">
               Upload a draft to see it here.
             </div>
           ) : (
@@ -231,7 +279,6 @@ export function UserDashboard() {
                 index={i}
                 ui={ui[draft.id] ?? emptyUI}
                 onPatchUi={(patch) => patchUi(draft.id, patch)}
-                onDiagnose={() => handleDiagnose(draft)}
                 onFetchMatches={() => handleFetchMatches(draft)}
                 onStartCompose={(designerId) => handleStartCompose(draft, designerId)}
                 onConfirmSelect={() => handleConfirmSelect(draft)}

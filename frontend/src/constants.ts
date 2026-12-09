@@ -1,22 +1,28 @@
 // Preset dropdown values per asset category — required fields, no free text,
 // per direction (dropdowns over NLP parsing: free, deterministic, zero API cost).
-export const CATEGORIES = ['logo', 'tshirt', 'website'] as const
+export const CATEGORIES = ['logo', 'emblem', 'tshirt', 'website'] as const
 export type Category = (typeof CATEGORIES)[number]
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   logo: 'Logo',
+  emblem: 'Emblem',
   tshirt: 'T-Shirt Design',
   website: 'Website',
 }
 
+const LOGO_MEDIUM_PRESETS = ['Paper cup', 'Business card', 'Letterhead', 'Packaging label', 'Storefront sign']
+const LOGO_SIZE_PRESETS = ['50x50', '80x80', '100x100', '150x50']
+
 export const MEDIUM_PRESETS: Record<Category, string[]> = {
-  logo: ['Paper cup', 'Business card', 'Letterhead', 'Packaging label', 'Storefront sign'],
+  logo: LOGO_MEDIUM_PRESETS,
+  emblem: LOGO_MEDIUM_PRESETS,
   tshirt: ['T-shirt front print', 'T-shirt back print', 'Hoodie print'],
   website: ['Landing page hero', 'Website banner', 'App screenshot'],
 }
 
 export const SIZE_PRESETS: Record<Category, string[]> = {
-  logo: ['50x50', '80x80', '100x100', '150x50'],
+  logo: LOGO_SIZE_PRESETS,
+  emblem: LOGO_SIZE_PRESETS,
   tshirt: ['200x250', '250x300', '300x400'],
   website: ['728x90', '1440x400', '320x100'],
 }
@@ -63,3 +69,7 @@ export function roadmapProgress(status: string | undefined): { currentIndex: num
       return { currentIndex: 0, complete: false }
   }
 }
+
+// Statuses that mean "a designer still needs to act on this" — shared
+// between the designer inbox (what to list) and the nav badge (how many).
+export const AWAITING_REVISION_STATUSES = new Set(['matched', 'in_revision', 'needs_revision'])

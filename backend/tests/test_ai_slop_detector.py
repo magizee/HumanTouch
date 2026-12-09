@@ -1,6 +1,8 @@
 """Tests inject a fake classifier — no transformers/torch install or network
 call needed. See ai_slop_detector.py's module docstring for why.
 """
+import pytest
+
 from app.services import ai_slop_detector
 
 
@@ -26,12 +28,12 @@ def test_check_revision_passes_confident_human_image():
     assert outcome.result == "pass"
 
 
-def test_check_revision_passes_low_confidence_ai_label():
-    """Below the fail threshold even though the label says 'artificial' — not confident enough."""
+def test_check_revision_flags_above_twenty_percent():
+    """Even a 40% AI estimate now requires employee review."""
     outcome = ai_slop_detector.check_revision(
         "unused.png", classifier=fake_classifier("artificial", 0.4)
     )
-    assert outcome.result == "pass"
+    assert outcome.result == "fail"
 
 
 def test_score_ai_likelihood_high_for_confident_ai_label():
@@ -48,13 +50,12 @@ def test_score_ai_likelihood_low_for_confident_human_label():
     assert score == 10
 
 
-def test_score_ai_likelihood_neutral_when_unavailable():
-    """score == 0.0 is the no-transformers-installed sentinel — neutral 50,
-    not "very likely human" (which the naive formula would otherwise give)."""
-    score = ai_slop_detector.score_ai_likelihood(
-        "unused.png", classifier=fake_classifier("human", 0.0)
-    )
-    assert score == 50
+def test_no_prediction_never_passes_or_verifies(plain_image):
+    classifier = fake_classifier("human", 0.0)
+    with pytest.raises(ai_slop_detector.DetectorUnavailable):
+        ai_slop_detector.check_revision("unused.png", classifier=classifier)
+    with pytest.raises(ai_slop_detector.DetectorUnavailable):
+        ai_slop_detector.check_authenticity(str(plain_image), [str(plain_image)], classifier=classifier)
 
 
 def test_score_evidence_match_high_for_identical_image(plain_image):
@@ -118,9 +119,8 @@ def test_check_authenticity_holds_for_review_when_likely_ai(plain_image):
     assert outcome.review_status == "pending_review"
 
 
-def test_default_classifier_degrades_gracefully_without_transformers(monkeypatch):
-    """transformers isn't installed in this environment by default (heavy,
-    optional dependency) — the real path must not raise."""
+def test_default_classifier_reports_missing_transformers(monkeypatch):
+    """A missing model dependency must never silently approve work."""
     import builtins
 
     real_import = builtins.__import__
@@ -131,5 +131,12 @@ def test_default_classifier_degrades_gracefully_without_transformers(monkeypatch
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    outcome = ai_slop_detector.check_revision("unused.png")
-    assert outcome.result == "pass"
+    with pytest.raises(ai_slop_detector.DetectorUnavailable):
+        ai_slop_detector.check_revision("unused.png")
+
+
+@pytest.mark.parametrize("probability,expected", [(0.1999, "pass"), (0.2, "pass"), (0.2001, "fail"), (0.8, "fail")])
+def test_employee_review_boundary(probability, expected):
+    outcome = ai_slop_detector.check_revision("unused.png", classifier=fake_classifier("human", 1 - probability))
+    assert outcome.result == expected
+    assert outcome.ai_probability == probability

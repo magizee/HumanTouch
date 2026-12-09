@@ -31,3 +31,11 @@ One dashboard (`frontend/src/App.tsx`), toggled between two views:
 ## Resolved
 
 ~~Is a dedicated designer-side screen wanted?~~ Yes — built as the narrow inbox above, confirmed during the frontend build.
+
+## Current review flow (supersedes earlier two-view flow)
+
+The dashboard now has User, Designer, and Review tabs. The Designer tab contains four separate seeded-designer inboxes. All designer submissions with AI probability greater than 20% go to pending employee review and generate an inbox warning. Exactly 20% or lower auto-delivers. Review displays the original image, submitted final image, available evidence, and history. An employee can approve and deliver or return the work to the designer for revision. No account authentication is implemented in this class demo.
+
+## Production verification and sample walkthrough
+
+Revisions now retain a fixed/unresolved/new production-issue checklist and scores. AI likelihood >20% always requires employee review; no submission with remaining production flags can be delivered or approved. Employees can persist a reason and feedback to the designer. The customer sees confirmed improvements, a before/after comparison, product-placement preview, and approval notes. Load sample demo creates Maria’s café original; the assigned designer can choose sample revisions. Sample revisions still use the real detector, so the finished sample may need employee approval.

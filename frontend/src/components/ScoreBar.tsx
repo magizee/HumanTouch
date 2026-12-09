@@ -35,14 +35,13 @@ export function OverallScore({ score }: { score: number }) {
   )
 }
 
-// A compact badge for inline rows (next to Diagnose/Match) — same semantics
-// as OverallScore (green/amber/red threshold), sized to match the 44px
-// touch-target row it sits in.
+// A compact badge for inline rows (next to Match/breakdown) — same semantics
+// as OverallScore (green/amber/red threshold).
 export function ScoreBadge({ score }: { score: number }) {
   return (
     <div
       title="Overall score"
-      className={`flex h-11 w-11 shrink-0 items-center justify-center border-2 text-sm font-bold ${borderTextColorFor(score)}`}
+      className={`flex h-14 w-14 shrink-0 items-center justify-center border-2 text-lg font-bold ${borderTextColorFor(score)}`}
     >
       {score}
     </div>

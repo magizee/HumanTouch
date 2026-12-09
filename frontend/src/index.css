@@ -20,3 +20,31 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
 }
+
+
+.tour-card {
+  animation: tour-appear 180ms ease-out;
+}
+
+.tour-spotlight {
+  transition: top 180ms ease, left 180ms ease, width 180ms ease, height 180ms ease;
+}
+
+@keyframes tour-appear {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-card { animation: none; }
+  .tour-spotlight { transition: none; }
+}
+
+
+/* Leave a clear lane beside matching for the guided-tour popup. */
+@media (min-width: 1024px) {
+  body:has(.tour-card) [data-tour="matches-overlay"] {
+    justify-content: flex-start;
+    padding-left: 3rem;
+  }
+}

@@ -6,9 +6,11 @@ type DropZoneProps = {
   multiple?: boolean
   label?: string
   fileNames?: string[]
+  tourId?: string
+  className?: string
 }
 
-export function DropZone({ onFiles, accept = 'image/*', multiple = false, label, fileNames }: DropZoneProps) {
+export function DropZone({ onFiles, accept = 'image/*', multiple = false, label, fileNames, tourId, className = '' }: DropZoneProps) {
   const [isOver, setIsOver] = useState(false)
 
   function handleDrop(e: DragEvent<HTMLLabelElement>) {
@@ -22,6 +24,7 @@ export function DropZone({ onFiles, accept = 'image/*', multiple = false, label,
 
   return (
     <label
+      data-tour={tourId}
       onDragOver={(e) => {
         e.preventDefault()
         setIsOver(true)
@@ -32,9 +35,23 @@ export function DropZone({ onFiles, accept = 'image/*', multiple = false, label,
         isOver
           ? 'border-brand bg-brand/5 text-brand'
           : 'border-border text-ink-muted hover:border-brand/50'
-      }`}
+      } ${className}`}
     >
-      {display}
+      <span className="flex min-w-0 flex-col items-center gap-2">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-8 w-8 shrink-0"
+        >
+          <path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" />
+        </svg>
+        <span className="break-all">{display}</span>
+      </span>
       <input
         type="file"
         accept={accept}

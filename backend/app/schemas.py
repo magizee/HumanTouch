@@ -34,16 +34,10 @@ class DraftOut(BaseModel):
     selected_designer_id: Optional[int] = None
     overall_score: Optional[int] = None
     dimension_scores: Dict[str, int] = {}
+    latest_assessment: dict = {}
     message_text: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
-
-
-class AnalyzeResponse(BaseModel):
-    draft_id: int
-    flags: List[FlagOut]
-    overall_score: int
-    dimension_scores: Dict[str, int]
 
 
 class BriefOut(BaseModel):
@@ -65,8 +59,17 @@ class DesignerOut(BaseModel):
 
 
 class MatchOut(BaseModel):
+    explanation: str = ""
     designer: DesignerOut
     score: float
+
+
+class AnalyzeResponse(BaseModel):
+    draft_id: int
+    flags: List[FlagOut]
+    overall_score: int
+    dimension_scores: Dict[str, int]
+    matches: List[MatchOut]
 
 
 class MessageDraftOut(BaseModel):
@@ -81,6 +84,7 @@ class SelectResponse(BaseModel):
 
 
 class RevisionOut(BaseModel):
+    assessment: dict = {}
     id: int
     draft_id: int
     designer_id: int
@@ -93,6 +97,7 @@ class RevisionOut(BaseModel):
 
 
 class CheckResult(BaseModel):
+    ai_likelihood: Optional[int] = None
     revision_id: int
     result: str
     confidence: float
@@ -104,6 +109,7 @@ class CheckResult(BaseModel):
 class ReviewDecision(BaseModel):
     approve: bool
     notes: str = ""
+    reason: str = ""
 
 
 class DeliverableOut(BaseModel):
@@ -113,3 +119,12 @@ class DeliverableOut(BaseModel):
     verified_badge: bool = False
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RevisionReviewOut(RevisionOut):
+    designer_name: str
+    ai_likelihood: Optional[float] = None
+    submitted_at: datetime
+    evidence_count: int
+    original_score: Optional[int] = None
+    final_score: Optional[int] = None

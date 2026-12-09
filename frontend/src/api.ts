@@ -1,3 +1,4 @@
+import { browserRequest, browserFileUrl, sampleBrowserFile } from './hosted/api'
 import type {
   AnalyzeResult,
   Brief,
@@ -7,12 +8,15 @@ import type {
   Draft,
   Match,
   Revision,
+  ReviewSubmission,
   SelectResponse,
 } from './types'
 
+export const BROWSER_DEMO = !import.meta.env.VITE_API_BASE && (import.meta.env.PROD || import.meta.env.VITE_BROWSER_DEMO === 'true')
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (BROWSER_DEMO) return browserRequest<T>(path, init)
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, init)
@@ -65,10 +69,12 @@ export function getDraft(draftId: number) {
 }
 
 export function draftFileUrl(draftId: number) {
+  if (BROWSER_DEMO) return browserFileUrl('draft', draftId)
   return `${API_BASE}/drafts/${draftId}/file`
 }
 
 export function deliverableFileUrl(draftId: number) {
+  if (BROWSER_DEMO) return browserFileUrl('deliverable', draftId)
   return `${API_BASE}/drafts/${draftId}/deliverable/file`
 }
 
@@ -123,4 +129,43 @@ export function checkRevision(revisionId: number) {
 
 export function getDeliverable(draftId: number) {
   return request<Deliverable>(`/drafts/${draftId}/deliverable`)
+}
+
+
+export function listRevisions(designerId?: number) {
+  return request<ReviewSubmission[]>(`/revisions${designerId == null ? '' : `?designer_id=${designerId}`}`)
+}
+
+export function revisionFileUrl(revisionId: number) {
+  if (BROWSER_DEMO) return browserFileUrl('revision', revisionId)
+  return `${API_BASE}/revisions/${revisionId}/file`
+}
+
+export function evidenceFileUrl(revisionId: number, index: number) {
+  if (BROWSER_DEMO) return browserFileUrl('evidence', revisionId, index)
+  return `${API_BASE}/revisions/${revisionId}/evidence/${index}`
+}
+
+export function reviewRevision(revisionId: number, approve: boolean, notes = '', reason = '') {
+  return request<CheckResult>(`/revisions/${revisionId}/review`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approve, notes, reason }),
+  })
+}
+
+
+export function resetDemo() {
+  return request<{ status: string }>('/demo/reset', { method: 'POST' })
+}
+
+
+export function loadSampleDemo() {
+  return request<{ draft_id: number }>('/demo/sample', { method: 'POST' })
+}
+
+export async function sampleRevisionFile(kind: 'final' | 'needs-revision') {
+  if (BROWSER_DEMO) return sampleBrowserFile(kind)
+  const response = await fetch(`${API_BASE}/demo/samples/${kind}/file`)
+  if (!response.ok) throw new Error('Could not load sample artwork.')
+  return new File([await response.blob()], kind === 'final' ? 'marias-cafe-final.jpg' : 'marias-cafe-needs-revision.png', { type: kind === 'final' ? 'image/jpeg' : 'image/png' })
 }

@@ -7,11 +7,14 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy:static": "node scripts/deploy-static.mjs"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -20,6 +23,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "autoprefixer": "^10.7.1",
+    "fake-indexeddb": "^6.2.4",
     "oxlint": "^1.94.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",

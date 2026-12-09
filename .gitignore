@@ -13,3 +13,6 @@ data/
 .DS_Store
 .vscode/
 .idea/
+
+# Vercel local project metadata and build output
+.vercel/

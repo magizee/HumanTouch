@@ -150,3 +150,10 @@ def test_compute_overall_score_floors_at_zero():
 
 def test_compute_overall_score_is_100_with_no_flags():
     assert qc_engine.compute_overall_score([]) == 100
+
+
+def test_creativity_blends_visual_score_and_inverse_ai_likelihood():
+    assert qc_engine.adjust_creativity_for_ai(80, 0) == 90
+    assert qc_engine.adjust_creativity_for_ai(80, 50) == 65
+    assert qc_engine.adjust_creativity_for_ai(80, 100) == 40
+    assert qc_engine.adjust_creativity_for_ai(80, 83) == 48

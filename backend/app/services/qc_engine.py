@@ -41,8 +41,10 @@ BACKGROUND_COLOR_TOLERANCE = 30  # per-pixel summed channel diff before a border
 # way it does a small logo). "creativity" (visual-complexity heuristic) and the
 # AI-authenticity score (from ai_slop_detector) apply to every category — they're
 # added separately by callers, not listed here.
+LOGO_CHECKS = ["resolution", "color_mode", "contrast", "legibility", "bleed"]
 CATEGORY_CHECKS = {
-    "logo": ["resolution", "color_mode", "contrast", "legibility", "bleed"],
+    "logo": LOGO_CHECKS,
+    "emblem": LOGO_CHECKS,
     "tshirt": ["resolution", "color_mode", "contrast", "bleed"],
     "website": ["contrast", "legibility", "bleed"],
 }
@@ -301,6 +303,11 @@ def score_creativity(image_path: str) -> int:
     edge_score = min(1.0, edge_density / 0.15)
     color_score = min(1.0, distinct_colors / 64.0)
     return round(((edge_score + color_score) / 2) * 100)
+
+
+def adjust_creativity_for_ai(visual_score: int, ai_likelihood: int) -> int:
+    """Demo proxy: equal weight for visual complexity and inverse AI likelihood."""
+    return max(0, min(100, round((visual_score + 100 - ai_likelihood) / 2)))
 
 
 _SCORE_FUNCS = {

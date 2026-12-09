@@ -128,3 +128,9 @@ def client(tmp_path, monkeypatch):
 
     with TestClient(fastapi_app) as test_client:
         yield test_client
+
+
+@pytest.fixture()
+def production_ready_image(client):
+    from app.services.demo_samples import sample_paths
+    return sample_paths()["final"]

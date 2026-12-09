@@ -1,5 +1,7 @@
 # Implementation Tasks
 
+- Added Emblem as a separate category beside Logo, using the same medium/size presets and production checks. Emblem scores use live analysis.
+
 Tasks are small and independently testable.
 
 ## v2 feature batch — Done
@@ -83,3 +85,114 @@ A first pass exists in `frontend/` (React + Vite + TypeScript + Tailwind v4), ba
 Verified with a real browser (Playwright), not just a build check — this surfaced and fixed three real bugs along the way: `brief_writer` and `ai_slop_detector` both hard-failed when their optional heavy dependencies (`google-generativeai`, `transformers`) weren't installed, instead of degrading gracefully; and the initial toggle-nav implementation unmounted/remounted each view, silently losing in-progress state when switching tabs.
 
 Revisit once real wireframes arrive — this is a working starting point, not a final design.
+
+## Detector integration update
+
+- Original drafts are checked automatically during diagnosis using local Hugging Face `Organika/sdxl-detector`.
+- Final submissions use the same model for both standard and human-made verification flows. Final AI likelihood is saved in the draft scores and shown alongside the original result after Refresh; the designer sees the submission result immediately.
+- Missing dependencies, failed model loading, or inference failure return an explicit 503; no neutral score or automatic pass is fabricated.
+- AI likelihood is shown separately from production quality scores because higher means more AI signals. Model estimates are not proof of authorship.
+
+## Classroom demo scoring
+
+- Original logos use fixed AI likelihood 83 and overall score 42.
+- Artist revisions use live detector inference and fresh production scoring, saved separately for the final preview.
+- Passing the AI check releases the final file immediately, including human-made orders without process evidence. A verified badge still requires matching evidence.
+- The user dashboard updates on submission and polls for cross-window updates; delivered work opens in the final preview automatically.
+
+## Employee review and four designer inboxes
+
+- All artist submissions above 20% AI likelihood are held for employee review, regardless of authorship preference. Exactly 20% and below still auto-deliver. Decisions use the unrounded probability. Original-logo demo values are unchanged.
+- Review tab shows the original draft and submitted final side by side, enlarged previews, available process evidence, scores, designer identity, and submission history. Approve releases the file immediately; Return to designer requires revision.
+- Each of the four seeded designers has an independent inbox with assigned work, persistent flagged/rejected warnings, and submission history. Pending submissions cannot be replaced before review.
+- Decisions and warnings persist in the existing revision records; polling and change events update inboxes, badges, and customer delivery status.
+- Image uploads use unique filenames so originals and revised submissions remain separate.
+- Latest verification: 77 backend tests passing, including threshold boundaries across all preferences, approval/rejection, inbox filtering, and image preservation. Frontend production build passes. Browser verification was unavailable because the browser access host could not be reached.
+
+## Creativity scoring update
+
+- Creativity now equally blends the visual-complexity proxy and inverse AI likelihood: `round((visual_score + 100 - ai_likelihood) / 2)`, bounded to 0–100.
+- Applied consistently to original analysis and revised final scoring, using the original logo's fixed 83% or the revision's live detector result respectively. Overall score and the employee-review threshold remain separate.
+
+## Reset demo
+
+- Header includes a hyperlink-style Reset demo button. It clears draft records, matches, flags, briefs, revisions, reviews, deliverables, and their tracked uploaded files, then reloads the app to clear local UI state.
+- Preserves the four-designer roster and cached detector model. Reset errors appear inline.
+
+## Automatic diagnosis and matching
+
+- Diagnosis prepares ranked freelancer matches from the same measured production flags and returns both in one response. Results are cached in the item UI before the user opens the matching modal.
+- Green action reads “See my matched freelancers”; clicking opens the prepared results, with lazy loading retained for existing drafts restored on reload.
+
+## Business-demo improvements
+
+- Delivered artwork has a before-and-after view with original/final scores and a summary of confirmed fixes.
+- Freelancer matches explain which measured production issues their skills address.
+- Product-placement previews cover paper cups, shirts, cards/printed surfaces, and website imagery, using the uploaded artwork.
+- Each revision stores a permanent production assessment, dimension scores, fixed/unresolved/new issue checklist, and employee feedback. Production issues now prevent automatic delivery and employee approval, even when the AI check passes.
+- Employee review supports optional reason and notes; feedback persists in the artist inbox and approval notes reach the customer. The existing >20% employee-review rule remains in effect.
+- Load sample demo adds Maria’s café scenario without clearing other work. Select a matched designer, open their inbox, and choose an unfinished or finished café sample before submitting. Both are scored by the live detector. The finished sample clears all production checks; the local detector currently flags it above 20%, so the walkthrough continues through employee approval.
+- The loader is idempotent. Reset clears the active scenario and work while preserving reusable sample templates and the designer roster.
+- Existing local databases receive a non-destructive assessment-column migration on startup.
+- Validation: 82 backend tests pass, including the new sample flow, issue-resolution gate, employee feedback persistence, assessment history, and schema migration. Frontend production build and lint complete with two existing effect warnings. Local detector inference was checked for both sample revisions.
+
+## Guided feature walkthrough
+
+- Added a 14-step product tour with dimmed surroundings, green feature spotlights, responsive popup placement, progress indicator, and Next/Back/Skip/Close controls.
+- Introduces categories, intended use, authorship preference, uploads, diagnosis and creativity, freelancer matching and brief handoff, product previews, the four designer inboxes, revisions, employee review and feedback, before/after results, and sample/reset controls.
+- Opens on the first visit; Take a tour replays it. Completion/dismissal is remembered locally. The tour switches between User/Designer/Review tabs and restores the starting tab on exit. It never changes uploaded work or assignments.
+- Missing-data features use visible fallback targets, so an empty demo can still be toured. Keyboard focus stays in the dialog; Escape dismisses, arrows navigate, and reduced-motion preferences are respected.
+- Browser checked in Chrome using native UI access: first-visit welcome, restart link, feature spotlight and popup layout, navigation through to the final step, and dismissal.
+
+## One-minute interactive walkthrough (supersedes the 14-step tour)
+
+- Consolidated the tour into five screen sections: Upload, Diagnose & match, Designer, Employee review, and Final result. Each section is paced at 12 seconds, with a 60-second total countdown and automatic progression.
+- Removed the blocking backdrop and focus trap. All app controls remain clickable while section outlines and compact notes stay visible. Manual tab changes update the notes instead of being overridden.
+- Added Pause/Play, popup side switching, and minimize/resume controls; minimized or unfocused tours pause timing. Closing leaves the presenter on their current tab.
+- Loading the sample now updates the dashboard without reloading the page, preserving the active walkthrough.
+- Verified in Chrome: the 5-section popup, running countdown, pause, live authorship-preference clicks through the tour, and manual Designer-tab navigation with persistent notes. Frontend build and existing popup-position tests pass.
+
+## Restored detailed, action-driven walkthrough
+
+- Restored the detailed 14-step tour, large explanatory popups, dimmed surroundings, and feature spotlights. Removed the one-minute timer and compact timed notes.
+- The tour advances on successful actions: category selection, completion of all three use-case fields, authorship choice, upload, score breakdown, confirmed freelancer handoff, product preview, Designer navigation, revision check, review-image inspection, employee decision, and final comparison.
+- Controls remain clickable so settings can be changed directly. Manual Next/Back/Skip remain available for previously completed or empty steps; no focus trap steals control from settings.
+- Rejection loops back to designer submission. Loading the sample during setup jumps to diagnosis without reloading the page.
+- Added transition tests covering settings, irrelevant/repeated actions, the full workflow, sample loading, and the rejection loop.
+
+## Emblem and Logo parity
+
+- Emblem and Logo share medium presets, size presets, format requirements, and production checks.
+- Both original categories use the same 83% AI likelihood, 42 headline score, and AI-adjusted creativity calculation. Artist revisions remain graded by live production and detector checks.
+
+## Upload-button walkthrough step
+
+- Added a dedicated spotlight on the green Upload button immediately after selecting or dropping files. The popup explains that selection is followed by clicking Upload and waits for successful submission before advancing to diagnosis.
+- The walkthrough now has 15 steps; sample loading still skips directly to diagnosis.
+
+## Matching walkthrough fix
+
+- Opening See my matched freelancers now immediately advances from the opening-button step to a step highlighting the actual matching dialog/list. Selecting a freelancer advances to the brief composer; successful Confirm closes the dialog and advances to the placement preview.
+- Closing the modal early returns to the opening-button step, so reopening it does not leave the tour waiting on an invisible control. Duplicate events do not skip steps.
+- During the tour, the matching dialog sits left on desktop to leave room for its explanation. The detailed walkthrough now has 17 steps.
+- Validation: 13 frontend transition/position tests pass and the production build succeeds.
+
+## Preview cleanup and human-made reminder
+
+- Removed the Preview on [medium] placement control and mockup rendering from the customer demo. Original/final image previews and before/after comparison remain.
+- Removed the corresponding walkthrough step so confirming a freelancer leads to the Designer-tab guidance.
+- Restored the yellow human-made-artwork requirement warning on every applicable draft in its assigned designer’s inbox, independently of AI-review warnings.
+
+## Shorter walkthrough ending
+
+- Removed the extra sample/reset ending screen. The walkthrough ends at the before/after result with a green Finish button.
+- Shortened every popup to a concise description and only essential action hints. Final comparison interactions keep the ending visible until Finish is clicked.
+
+## Free Vercel hosting and employee approval
+
+- Fixed the disabled Approve button. An employee can now explicitly approve a pending submission despite production warnings; those warnings and an employee-override marker remain in the assessment. Automatic delivery still requires passing production checks.
+- Added a browser-only production adapter backed by IndexedDB and Blob URLs, with four designer inboxes, matching, briefs, review, approval/rejection, sample files, and reset. Local development continues to use the Python API.
+- Browser production checks use canvas and Tesseract.js; real final-work detection uses the ONNX edition of Organika/sdxl-detector through Transformers.js. A failed detector routes to employee review, without fabricated scores.
+- Created the humantouch-demo project on the existing Hobby account and deployed only static build output. No functions, cloud database, paid inference API, custom domain purchase, or paid add-on was provisioned.
+- Current deployment protection was retained after automatic approval review rejected narrowing its SSO scope. Public access needs explicit permission to change that setting.
+- Backend: 84 tests pass, including approval with retained production warnings. Hosted adapter tests exercise approval, delivery file persistence, rejection feedback, duplicate-decision protection, separate designer filtering, and reset.

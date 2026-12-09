@@ -18,7 +18,7 @@ class Draft(Base):
     id = Column(Integer, primary_key=True)
     customer_name = Column(String, nullable=True)
     file_path = Column(String, nullable=False)
-    category = Column(String, nullable=False, default="logo")  # logo|tshirt|website
+    category = Column(String, nullable=False, default="logo")  # logo|emblem|tshirt|website
     authenticity_preference = Column(String, nullable=False, default="no_preference")
     # human_made|ai_assisted_ok|no_preference — the buyer's choice at order time
     use_case_medium = Column(String, nullable=True)
@@ -36,6 +36,11 @@ class Draft(Base):
     deliverable = relationship(
         "Deliverable", back_populates="draft", uselist=False, cascade="all, delete-orphan"
     )
+
+    @property
+    def latest_assessment(self) -> dict:
+        latest = max(self.revisions, key=lambda revision: revision.id, default=None)
+        return latest.assessment if latest else {}
 
     @property
     def selected_designer_id(self) -> int | None:
@@ -131,10 +136,15 @@ class Revision(Base):
     evidence_match_score = Column(Float, nullable=True)
     review_status = Column(String, nullable=True)  # verified|pending_review|approved|rejected
 
+    assessment_json = Column(String, nullable=True)
     submitted_at = Column(DateTime, default=utcnow)
 
     draft = relationship("Draft", back_populates="revisions")
     designer = relationship("Designer", back_populates="revisions")
+
+    @property
+    def assessment(self) -> dict:
+        return json.loads(self.assessment_json) if self.assessment_json else {}
 
     @property
     def evidence_paths(self) -> list[str]:

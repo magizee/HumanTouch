@@ -1,3 +1,20 @@
+export type ProductionIssue = {
+  flag_type: string
+  detail: string
+  status: 'fixed' | 'still_needs_attention' | 'new_issue'
+}
+
+export type Assessment = {
+  detector_unavailable?: boolean
+  employee_override?: boolean
+  production_ready?: boolean
+  flags?: { flag_type: string; detail: string; severity: string }[]
+  issues?: ProductionIssue[]
+  scores?: Record<string, number>
+  review_notes?: string
+  review_reason?: string
+}
+
 export type Flag = {
   id: number
   flag_type: string
@@ -6,6 +23,7 @@ export type Flag = {
 }
 
 export type Draft = {
+  latest_assessment?: Assessment
   id: number
   customer_name?: string | null
   category: string
@@ -31,6 +49,7 @@ export type Designer = {
 }
 
 export type Match = {
+  explanation: string
   designer: Designer
   score: number
 }
@@ -41,6 +60,7 @@ export type Brief = {
 }
 
 export type Revision = {
+  assessment: Assessment
   id: number
   draft_id: number
   designer_id: number
@@ -51,6 +71,7 @@ export type Revision = {
 }
 
 export type CheckResult = {
+  ai_likelihood?: number | null
   revision_id: number
   result: string
   confidence: number
@@ -67,6 +88,7 @@ export type Deliverable = {
 }
 
 export type AnalyzeResult = {
+  matches: Match[]
   draft_id: number
   flags: Flag[]
   overall_score: number
@@ -78,4 +100,14 @@ export type SelectResponse = {
   designer_id: number
   status: string
   message_text?: string | null
+}
+
+
+export type ReviewSubmission = Revision & {
+  designer_name: string
+  ai_likelihood: number | null
+  submitted_at: string
+  evidence_count: number
+  original_score: number | null
+  final_score: number | null
 }
